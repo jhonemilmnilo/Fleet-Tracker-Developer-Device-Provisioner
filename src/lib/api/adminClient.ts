@@ -2,7 +2,6 @@ import type { LoginResponse } from "@/types/auth";
 import type { DeviceListResponse, IssueTokenResponse } from "@/types/device";
 
 const HTTP_TIMEOUT_MS = 15_000;
-const ADMIN_API_ROUTE = "/api/admin";
 
 export class UnauthorizedError extends Error {
   constructor(message = "Session expired") {
@@ -30,21 +29,23 @@ async function fetchWithTimeout(
   }
 }
 
-async function postAdminApi<T extends { ok?: boolean; error?: string }>(
-  body: Record<string, unknown>,
-  jwt?: string,
+async function requestApi<T extends { ok?: boolean; error?: string }>(
+  url: string,
+  options: { method?: "GET" | "POST"; body?: Record<string, unknown>; jwt?: string } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
+  const { method = "POST", body, jwt } = options;
+  const headers: Record<string, string> = {};
+  if (body) {
+    headers["Content-Type"] = "application/json";
+  }
   if (jwt) {
     headers.Authorization = `Bearer ${jwt}`;
   }
 
-  const res = await fetchWithTimeout(ADMIN_API_ROUTE, {
-    method: "POST",
+  const res = await fetchWithTimeout(url, {
+    method,
     headers,
-    body: JSON.stringify(body),
+    ...(body ? { body: JSON.stringify(body) } : {}),
   });
 
   const data = (await res.json().catch(() => ({}))) as T;
@@ -61,7 +62,10 @@ async function postAdminApi<T extends { ok?: boolean; error?: string }>(
 }
 
 export async function loginAdmin(email: string, password: string): Promise<LoginResponse> {
-  const data = await postAdminApi<LoginResponse>({ action: "login", email, password });
+  const data = await requestApi<LoginResponse>("/api/auth/login", {
+    method: "POST",
+    body: { email, password },
+  });
   if (!data.token) {
     throw new Error(data.error || "Login failed: missing session token.");
   }
@@ -69,7 +73,10 @@ export async function loginAdmin(email: string, password: string): Promise<Login
 }
 
 export async function listDevices(jwt: string): Promise<DeviceListResponse> {
-  return postAdminApi<DeviceListResponse>({ action: "list" }, jwt);
+  return requestApi<DeviceListResponse>("/api/devices", {
+    method: "GET",
+    jwt,
+  });
 }
 
 export async function issueDeviceToken(
@@ -77,9 +84,17 @@ export async function issueDeviceToken(
   deviceId: string,
   label: string,
 ): Promise<IssueTokenResponse> {
-  return postAdminApi<IssueTokenResponse>({ action: "issue", deviceId, label }, jwt);
+  return requestApi<IssueTokenResponse>("/api/devices/issue", {
+    method: "POST",
+    body: { deviceId, label },
+    jwt,
+  });
 }
 
 export async function revokeDeviceCredential(jwt: string, id: string): Promise<{ ok?: boolean }> {
-  return postAdminApi<{ ok?: boolean }>({ action: "revoke", id }, jwt);
+  return requestApi<{ ok?: boolean }>("/api/devices/revoke", {
+    method: "POST",
+    body: { id },
+    jwt,
+  });
 }

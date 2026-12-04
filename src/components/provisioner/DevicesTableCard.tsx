@@ -5,6 +5,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -36,6 +44,8 @@ interface DevicesTableCardProps {
   onFilterChange: (filter: DeviceFilter) => void;
   busy: boolean;
   loadFailed: boolean;
+  issuedTokensByDevice: Record<string, string>;
+  onCopyTokenValue: (token: string) => Promise<void> | void;
   onRefresh: () => void;
   onRevokeRow: (cred: DeviceCredential) => Promise<boolean>;
 }
@@ -48,10 +58,13 @@ export function DevicesTableCard({
   onFilterChange,
   busy,
   loadFailed,
+  issuedTokensByDevice,
+  onCopyTokenValue,
   onRefresh,
   onRevokeRow,
 }: DevicesTableCardProps) {
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [selectedCred, setSelectedCred] = useState<DeviceCredential | null>(null);
 
   const handleRevoke = async (cred: DeviceCredential) => {
     setRevokingId(cred.id);
@@ -66,12 +79,12 @@ export function DevicesTableCard({
     if (busy) {
       return [0, 1, 2].map((idx) => (
         <TableRow key={idx}>
-          <TableCell><Skeleton className="h-4 w-28" /></TableCell>
-          <TableCell><Skeleton className="h-4 w-32" /></TableCell>
-          <TableCell><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
-          <TableCell><Skeleton className="h-4 w-32" /></TableCell>
-          <TableCell><Skeleton className="h-4 w-36" /></TableCell>
-          <TableCell><Skeleton className="h-7 w-16" /></TableCell>
+          <TableCell onClick={(e) => e.stopPropagation()}><Skeleton className="h-4 w-28" /></TableCell>
+          <TableCell onClick={(e) => e.stopPropagation()}><Skeleton className="h-4 w-32" /></TableCell>
+          <TableCell onClick={(e) => e.stopPropagation()}><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
+          <TableCell onClick={(e) => e.stopPropagation()}><Skeleton className="h-4 w-32" /></TableCell>
+          <TableCell onClick={(e) => e.stopPropagation()}><Skeleton className="h-4 w-36" /></TableCell>
+          <TableCell onClick={(e) => e.stopPropagation()}><Skeleton className="h-7 w-16" /></TableCell>
         </TableRow>
       ));
     }
@@ -127,10 +140,14 @@ export function DevicesTableCard({
       const active = Boolean(cred.is_active);
 
       return (
-        <TableRow key={cred.id}>
+        <TableRow
+          key={cred.id}
+          className="cursor-pointer transition-colors hover:bg-muted/50"
+          onClick={() => setSelectedCred(cred)}
+        >
           <TableCell className="font-semibold">{cred.device_id}</TableCell>
-          <TableCell>{cred.label || "—"}</TableCell>
-          <TableCell>
+          <TableCell onClick={(e) => e.stopPropagation()}>{cred.label || "—"}</TableCell>
+          <TableCell onClick={(e) => e.stopPropagation()}>
             {active ? (
               <Badge variant="outline" className="border-emerald-500/50 bg-emerald-500/15 text-emerald-300">
                 Active
@@ -153,7 +170,7 @@ export function DevicesTableCard({
               <span className="text-muted-foreground">No telemetry row yet</span>
             )}
           </TableCell>
-          <TableCell>
+          <TableCell onClick={(e) => e.stopPropagation()}>
             {active ? (
               <Button
                 type="button"
@@ -215,6 +232,52 @@ export function DevicesTableCard({
           </Table>
         </div>
       </CardContent>
+
+      <Dialog open={Boolean(selectedCred)} onOpenChange={(open) => !open && setSelectedCred(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Device Token — {selectedCred?.device_id}</DialogTitle>
+            <DialogDescription>
+              {selectedCred?.label ? `${selectedCred.label} • ` : ""}
+              {selectedCred?.is_active ? "Active credential" : "Revoked credential"}
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedCred && selectedCred.is_active && issuedTokensByDevice[selectedCred.device_id] ? (
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground">
+                Copy this device token below:
+              </p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 break-all rounded bg-black/50 px-3 py-2 font-mono text-xs text-emerald-300">
+                  {issuedTokensByDevice[selectedCred.device_id]}
+                </code>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    void onCopyTokenValue(issuedTokensByDevice[selectedCred.device_id])
+                  }
+                >
+                  Copy
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {selectedCred && !selectedCred.is_active
+                ? "This credential has been revoked. Issue a new token in Card 3 to generate an active token."
+                : "Raw token is only available during the session it was issued (only its SHA-256 hash is stored in the database). Re-issue a token in Card 3 to generate a new copyable token."}
+            </p>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => setSelectedCred(null)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

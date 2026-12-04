@@ -22,6 +22,24 @@ export default function ProvisionerPage() {
   const [displayedToken, setDisplayedToken] = useState<string | null>(null);
   const [issuedDeviceId, setIssuedDeviceId] = useState<string | null>(null);
   const [cliHint, setCliHint] = useState("");
+  const [issuedTokensByDevice, setIssuedTokensByDevice] = useState<Record<string, string>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const raw = sessionStorage.getItem("fleet_issued_tokens_v1");
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    if (!displayedToken) return;
+    const timer = setTimeout(() => {
+      setDisplayedToken(null);
+      setCliHint("");
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [displayedToken]);
 
   const lastAutoFilledRef = useRef<string | null>(null);
   const prevUsbDeviceIdRef = useRef<string | null>(null);
@@ -167,15 +185,24 @@ export default function ProvisionerPage() {
       setPendingUsbToken(res.token);
       setDisplayedToken(res.token);
       setIssuedDeviceId(deviceId);
+      setIssuedTokensByDevice((prev) => {
+        const next = { ...prev, [deviceId]: res.token };
+        try {
+          sessionStorage.setItem("fleet_issued_tokens_v1", JSON.stringify(next));
+        } catch {
+          // Ignore storage quota errors
+        }
+        return next;
+      });
 
       const canAutoWrite = serial.canAutoWriteUsb(deviceId);
       let usbWriteErr: Error | null = null;
 
       if (canAutoWrite) {
         try {
-          const setReply = await serial.writeNvsToken(res.token);
+          await serial.writeNvsToken(res.token);
           setPendingUsbToken(null);
-          setCliHint(`Saved to DB & ESP32 NVS (${setReply})`);
+          setCliHint("");
         } catch (err) {
           usbWriteErr = err instanceof Error ? err : new Error(String(err));
           setCliHint(
@@ -226,7 +253,20 @@ export default function ProvisionerPage() {
 
   const handleRevokeRow = async (cred: DeviceCredential): Promise<boolean> => {
     try {
-      return await revokeDeviceCredential({ credId: cred.id, deviceId: cred.device_id });
+      const ok = await revokeDeviceCredential({ credId: cred.id, deviceId: cred.device_id });
+      if (ok) {
+        setIssuedTokensByDevice((prev) => {
+          const next = { ...prev };
+          delete next[cred.device_id];
+          try {
+            sessionStorage.setItem("fleet_issued_tokens_v1", JSON.stringify(next));
+          } catch {
+            // Ignore storage quota errors
+          }
+          return next;
+        });
+      }
+      return ok;
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to revoke credential.";
       showToast(message, "err");
@@ -238,9 +278,9 @@ export default function ProvisionerPage() {
     if (!pendingUsbToken) return;
     setSubmitting(true);
     try {
-      const setReply = await serial.writeNvsToken(pendingUsbToken);
+      await serial.writeNvsToken(pendingUsbToken);
       setPendingUsbToken(null);
-      setCliHint(`Saved to DB & ESP32 NVS (${setReply})`);
+      setCliHint("");
       showToast("Token saved to ESP32 NVS cleanly!", "ok");
     } catch (err) {
       const message = err instanceof Error ? err.message : "USB write failed.";
@@ -333,6 +373,11 @@ export default function ProvisionerPage() {
           onFilterChange={setDeviceFilter}
           busy={combinedBusy}
           loadFailed={loadFailed}
+          issuedTokensByDevice={issuedTokensByDevice}
+          onCopyTokenValue={async (tok) => {
+            await navigator.clipboard.writeText(tok);
+            showToast("Token copied to clipboard.", "ok");
+          }}
           onRefresh={handleRefresh}
           onRevokeRow={handleRevokeRow}
         />
