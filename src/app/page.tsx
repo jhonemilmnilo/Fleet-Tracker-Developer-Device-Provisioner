@@ -1,20 +1,17 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { loadSavedSession } from "@/lib/auth/session";
 
 export default function HomePage() {
-  const router = useRouter();
-
   useEffect(() => {
     const saved = loadSavedSession();
     if (saved.jwt && saved.adminEmail) {
-      router.replace("/provisioner");
+      window.location.replace("/provisioner");
     } else {
-      router.replace("/login");
+      window.location.replace("/login");
     }
-  }, [router]);
+  }, []);
 
   return (
     <main className="min-h-screen flex items-center justify-center p-6">

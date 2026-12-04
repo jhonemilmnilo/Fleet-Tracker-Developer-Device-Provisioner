@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
 import { UnauthorizedError } from "@/lib/api/adminClient";
 import {
   clearSavedSession,
@@ -14,7 +13,6 @@ import type { AdminSession, ToastVariant } from "@/types/auth";
 const emptySubscribe = () => () => {};
 
 export function useAdminAuth(beforeSignOut?: () => Promise<void>) {
-  const router = useRouter();
   const hydrated = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -22,6 +20,7 @@ export function useAdminAuth(beforeSignOut?: () => Promise<void>) {
   );
   const [signedOut, setSignedOut] = useState(false);
   const beforeSignOutRef = useRef(beforeSignOut);
+  const redirectingRef = useRef(false);
 
   useEffect(() => {
     beforeSignOutRef.current = beforeSignOut;
@@ -35,16 +34,19 @@ export function useAdminAuth(beforeSignOut?: () => Promise<void>) {
   }, [hydrated, signedOut]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || redirectingRef.current) return;
     if (!session) {
-      router.replace("/login");
+      redirectingRef.current = true;
+      window.location.replace("/login");
       return;
     }
     consumeFlashToast();
-  }, [hydrated, router, session]);
+  }, [hydrated, session]);
 
   const signOutAndRedirect = useCallback(
     async (toastMsg = "Signed out.", toastType: ToastVariant = "ok") => {
+      if (redirectingRef.current) return;
+      redirectingRef.current = true;
       setSignedOut(true);
       clearSavedSession();
       if (beforeSignOutRef.current) {
@@ -53,9 +55,9 @@ export function useAdminAuth(beforeSignOut?: () => Promise<void>) {
         } catch {}
       }
       queueFlashToast(toastMsg, toastType);
-      router.replace("/login");
+      window.location.replace("/login");
     },
-    [router],
+    [],
   );
 
   const handleApiError = useCallback(

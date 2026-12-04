@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +19,6 @@ import {
 const emptySubscribe = () => () => {};
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -36,11 +34,11 @@ export default function LoginPage() {
   useEffect(() => {
     if (!hydrated) return;
     if (hasSession) {
-      router.replace("/provisioner");
+      window.location.replace("/provisioner");
       return;
     }
     consumeFlashToast();
-  }, [hasSession, hydrated, router]);
+  }, [hasSession, hydrated]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -51,7 +49,7 @@ export default function LoginPage() {
       const adminEmail = data.adminEmail || trimmedEmail;
       saveSession(data.token!, adminEmail);
       queueFlashToast(`Signed in as ${data.displayName || adminEmail}`, "ok");
-      router.replace("/provisioner");
+      window.location.replace("/provisioner");
     } catch (err) {
       saveSession(null, null);
       setPassword("");
